@@ -3,10 +3,12 @@ import { getAdminSession, isAdminAuthenticated } from '@/lib/auth';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 
-const ALLOWED_TYPES = [
-  'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif',
-  'application/pdf',
-];
+// La extensión sale del tipo permitido, nunca del nombre que manda el cliente:
+// un "x.html" declarado como image/png se serviría como HTML desde /uploads.
+const ALLOWED_TYPES: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png',
+  'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf',
+};
 const MAX_SIZE_MB = 20;
 
 export async function POST(request: NextRequest) {
@@ -23,7 +25,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
-    if (!ALLOWED_TYPES.includes(file.type)) {
+    if (!Object.hasOwn(ALLOWED_TYPES, file.type)) {
       return NextResponse.json({ error: 'Only JPG, PNG, WEBP, GIF and PDF are allowed' }, { status: 400 });
     }
 
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Max file size is ${MAX_SIZE_MB}MB` }, { status: 400 });
     }
 
-    const ext = file.name.split('.').pop() ?? 'jpg';
+    const ext = ALLOWED_TYPES[file.type];
     const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
     const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
 

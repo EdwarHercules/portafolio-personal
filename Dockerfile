@@ -1,13 +1,13 @@
 # Etapa 1: Construcción
-FROM node:18-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 # Copia solo los archivos necesarios para instalar dependencias
 COPY package.json package-lock.json ./
 
-# Instala dependencias
-RUN npm install
+# Instala dependencias exactamente como están en el lockfile
+RUN npm ci
 
 # Copia el resto del código fuente
 COPY . .
@@ -16,20 +16,28 @@ COPY . .
 RUN npm run build
 
 # Etapa 2: Producción
-FROM node:18-alpine
+FROM node:22-alpine
 
+ENV NODE_ENV=production
 WORKDIR /app
 
-# Copia los archivos necesarios desde la etapa de construcción
-COPY --from=builder /app/package.json /app/package-lock.json ./
+# Solo dependencias de producción, con el lockfile
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+# Los archivos de la app quedan de root y de solo lectura para el proceso:
+# el contenedor corre como "node" (sin privilegios), así que una ejecución
+# remota no puede reescribir el código ni dejar binarios en /app.
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
 
-# Instala solo las dependencias de producción
-RUN npm install --production
+# Next escribe su caché de imágenes/ISR en .next/cache: es lo único escribible.
+RUN mkdir -p .next/cache && chown -R node:node .next/cache
 
-# Exponer el puerto para Next.js
+USER node
+
 EXPOSE 3000
 
-# Comando de inicio
-CMD ["npm", "start"]
+# Arranca Next directo (sin npm de por medio: un proceso menos y las señales
+# de parada llegan a Node).
+CMD ["node_modules/.bin/next", "start"]
